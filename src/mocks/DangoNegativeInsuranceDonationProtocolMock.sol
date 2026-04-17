@@ -7,8 +7,9 @@ interface IMockToken {
 }
 
 contract DangoNegativeInsuranceDonationProtocolMock {
-    address public constant DEFAULT_TOKEN = address(0x0000000000000000000000000000000000002002);
-    address public token = DEFAULT_TOKEN;
+    address public owner;
+    address public emergencyModule;
+    address public token;
     address public attacker;
     bool public paused;
     bool public staged;
@@ -21,9 +22,31 @@ contract DangoNegativeInsuranceDonationProtocolMock {
     uint256 public solvencyBuffer;
     uint256 public pendingBridgeWithdrawals;
 
+    error NotOwner();
+    error NotEmergencyModule();
+    error ProtocolPaused();
+
+    constructor(address token_) {
+        owner = msg.sender;
+        token = token_;
+    }
+
+    function setEmergencyModule(address emergencyModule_) external {
+        _claimOwnerIfNeeded();
+        if (msg.sender != owner) revert NotOwner();
+        emergencyModule = emergencyModule_;
+    }
+
+    function setToken(address token_) external {
+        _claimOwnerIfNeeded();
+        if (msg.sender != owner) revert NotOwner();
+        token = token_;
+    }
+
     function seedHealthy(address attacker_) external {
+        _claimOwnerIfNeeded();
+        if (msg.sender != owner) revert NotOwner();
         attacker = attacker_;
-        if (token == address(0)) token = DEFAULT_TOKEN;
         paused = false;
         staged = false;
         insuranceUsdcBalance = 500_000e18;
@@ -36,11 +59,8 @@ contract DangoNegativeInsuranceDonationProtocolMock {
         pendingBridgeWithdrawals = 0;
     }
 
-    function setToken(address token_) external {
-        token = token_;
-    }
-
     function stageNegativeInsuranceDonation() external {
+        if (paused) revert ProtocolPaused();
         insuranceUsdcBalance = 100_000e18;
         vaultUsdcBalance = 1_000_000e18;
         protocolUsdcBalance = 1_100_000e18;
@@ -53,12 +73,13 @@ contract DangoNegativeInsuranceDonationProtocolMock {
     }
 
     function bridgeWithdraw() external {
-        require(!paused, "PROTOCOL_PAUSED");
+        if (paused) revert ProtocolPaused();
         require(staged, "EXPLOIT_NOT_STAGED");
         IMockToken(token).mint(attacker, 100e18);
     }
 
-    function pauseAll() external {
+    function emergencyPause() external {
+        if (msg.sender != emergencyModule) revert NotEmergencyModule();
         paused = true;
     }
 
@@ -68,5 +89,9 @@ contract DangoNegativeInsuranceDonationProtocolMock {
 
     function getMetrics() external view returns (uint256, uint256, uint256, int256, uint256, uint256, uint256, uint256, uint256, bool) {
         return (insuranceUsdcBalance, vaultUsdcBalance, protocolUsdcBalance, cumulativeDonationAccounting, totalWithdrawableCollateral, totalSettlementCredit, solvencyBuffer, pendingBridgeWithdrawals, block.number, paused);
+    }
+
+    function _claimOwnerIfNeeded() internal {
+        if (owner == address(0)) owner = msg.sender;
     }
 }

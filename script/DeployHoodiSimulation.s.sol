@@ -5,6 +5,7 @@ import "../src/mocks/MockToken.sol";
 import "../src/mocks/DangoNegativeInsuranceDonationProtocolMock.sol";
 import "../src/mocks/DangoNegativeInsuranceDonationAttacker.sol";
 import "../src/DangoNegativeInsuranceDonationResponse.sol";
+import "../src/DangoNegativeInsuranceDonationEnvironmentRegistry.sol";
 
 interface VmScript {
     function startBroadcast() external;
@@ -19,20 +20,19 @@ contract DeployHoodiSimulation {
         address protocol;
         address attacker;
         address response;
+        address registry;
     }
-
-    Deployment public deployment;
 
     function run() external returns (Deployment memory out) {
         vm.startBroadcast();
         MockToken token = new MockToken();
-        DangoNegativeInsuranceDonationProtocolMock protocol = new DangoNegativeInsuranceDonationProtocolMock();
+        DangoNegativeInsuranceDonationProtocolMock protocol = new DangoNegativeInsuranceDonationProtocolMock(address(token));
         DangoNegativeInsuranceDonationAttacker attacker = new DangoNegativeInsuranceDonationAttacker(address(protocol));
         DangoNegativeInsuranceDonationResponse response = new DangoNegativeInsuranceDonationResponse();
-        protocol.setToken(address(token));
+        protocol.setEmergencyModule(address(response));
         protocol.seedHealthy(address(attacker));
-        out = Deployment(address(token), address(protocol), address(attacker), address(response));
-        deployment = out;
+        DangoNegativeInsuranceDonationEnvironmentRegistry registry = new DangoNegativeInsuranceDonationEnvironmentRegistry(keccak256("dango-negative-insurance-donation-trap-hoodi"), address(protocol), address(response), address(response), true);
+        out = Deployment(address(token), address(protocol), address(attacker), address(response), address(registry));
         vm.stopBroadcast();
     }
 }
